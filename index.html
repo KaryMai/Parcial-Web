@@ -1,0 +1,229 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Parcial Diseño Web</title>
+<style>
+  body { font-family: Arial, sans-serif; padding: 20px; }
+  table { border-collapse: collapse; width: 100%; margin-bottom: 20px; }
+  th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+  th { background-color: #f2f2f2; }
+  img { width: 50px; height: auto; }
+  form { margin-bottom: 20px; background: #f9f9f9; padding: 10px; border: 1px solid #ccc; }
+  input[type=text], input[type=number] { padding: 5px; width: 90%; margin-bottom: 10px; }
+  button { padding: 6px 10px; margin-right: 5px; cursor: pointer; }
+  .btn-edit { background-color: #4CAF50; color: white; border: none; }
+  .btn-delete { background-color: #f44336; color: white; border: none; }
+  .btn-save { background-color: #2196F3; color: white; border: none; }
+  .btn-cancel { background-color: #777; color: white; border: none; }
+</style>
+</head>
+<body>
+
+<h1>Tabla de fotos</h1>
+
+<!-- Formulario para agregar nueva foto -->
+<section>
+  <h2>Agregar Nueva Foto</h2>
+  <form id="add-form">
+    <input type="text" id="add-title" placeholder="Título" required />
+    <input type="text" id="add-url" placeholder="URL" required />
+    <input type="text" id="add-thumbnailUrl" placeholder="Thumbnail URL" required />
+    <button type="submit">Agregar Foto</button>
+  </form>
+</section>
+
+<!-- Tabla para mostrar las fotos -->
+<section>
+  <h2>Listado de Fotos</h2>
+  <table id="photo-table">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Título</th>
+        <th>URL</th>
+        <th>Thumbnail</th>
+        <th>Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+      <!-- Datos se cargan aquí -->
+    </tbody>
+  </table>
+</section>
+
+<script>
+  const API_URL = 'https://jsonplaceholder.typicode.com/photos';
+
+  const tableBody = document.querySelector('#photo-table tbody');
+  const addForm = document.getElementById('add-form');
+  const addTitle = document.getElementById('add-title');
+  const addUrl = document.getElementById('add-url');
+  const addThumbnailUrl = document.getElementById('add-thumbnailUrl');
+
+  // Cargar listado inicial-limita 10 fotos
+  function cargarFotos() {
+    tableBody.innerHTML = 'Cargando...';
+    fetch(API_URL + '?_limit=10')
+      .then(res => res.json())
+      .then(data => {
+        tableBody.innerHTML = '';
+        data.forEach(foto => agregarFila(foto));
+      })
+      .catch(err => {
+        tableBody.innerHTML = '<tr><td colspan="5">Error al cargar fotos</td></tr>';
+        console.error(err);
+      });
+  }
+
+  // Crear fila en la tabla
+  function agregarFila(foto) {
+    const tr = document.createElement('tr');
+    tr.dataset.id = foto.id;
+
+    tr.innerHTML = `
+      <td>${foto.id}</td>
+      <td class="title">${escapeHtml(foto.title)}</td>
+      <td class="url"><a href="${escapeHtml(foto.url)}" target="_blank">${escapeHtml(foto.url)}</a></td>
+      <td class="thumbnail"><img src="${escapeHtml(foto.thumbnailUrl)}" alt="${escapeHtml(foto.title)}" /></td>
+      <td>
+        <button class="btn-edit">Editar</button>
+        <button class="btn-delete">Eliminar</button>
+      </td>
+    `;
+
+    // Botón Editar
+    tr.querySelector('.btn-edit').addEventListener('click', () => iniciarEdicion(tr, foto));
+
+    // Botón Eliminar
+    tr.querySelector('.btn-delete').addEventListener('click', () => eliminarFoto(foto.id, tr));
+
+    tableBody.appendChild(tr);
+  }
+
+  
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  // Agregar nueva foto (POST)
+  addForm.addEventListener('submit', e => {
+    e.preventDefault();
+
+    const nuevoFoto = {
+      albumId: 1,
+      title: addTitle.value.trim(),
+      url: addUrl.value.trim(),
+      thumbnailUrl: addThumbnailUrl.value.trim()
+    };
+
+    fetch(API_URL, {
+      method: 'POST',
+      body: JSON.stringify(nuevoFoto),
+      headers: {
+        'Content-Type': 'application/json; charset=UTF-8'
+      }
+    })
+    .then(res => res.json())
+    .then(data => {
+      alert(`Foto agregada con ID: ${data.id}`);
+      agregarFila(data);
+      addForm.reset();
+    })
+    .catch(() => alert('Error al agregar la foto'));
+  });
+
+  // Iniciar edición de una fila
+  function iniciarEdicion(tr, foto) {
+    // Cambiar celdas por inputs
+    tr.innerHTML = `
+      <td>${foto.id}</td>
+      <td><input type="text" class="edit-title" value="${escapeHtml(foto.title)}" /></td>
+      <td><input type="text" class="edit-url" value="${escapeHtml(foto.url)}" /></td>
+      <td><input type="text" class="edit-thumbnailUrl" value="${escapeHtml(foto.thumbnailUrl)}" /></td>
+      <td>
+        <button class="btn-save">Guardar</button>
+        <button class="btn-cancel">Cancelar</button>
+      </td>
+    `;
+
+    // Guardar cambios
+    tr.querySelector('.btn-save').addEventListener('click', () => {
+      const nuevoTitulo = tr.querySelector('.edit-title').value.trim();
+      const nuevaUrl = tr.querySelector('.edit-url').value.trim();
+      const nuevoThumb = tr.querySelector('.edit-thumbnailUrl').value.trim();
+
+      if(!nuevoTitulo || !nuevaUrl || !nuevoThumb) {
+        alert('Por favor completa todos los campos.');
+        return;
+      }
+
+      actualizarFoto(foto.id, nuevoTitulo, nuevaUrl, nuevoThumb, tr);
+    });
+
+    // Cancelar edición (recarga listado)
+    tr.querySelector('.btn-cancel').addEventListener('click', () => {
+      cargarFotos();
+    });
+  }
+
+  // Actualizar foto (PUT)
+  function actualizarFoto(id, title, url, thumbnailUrl, tr) {
+    fetch(`${API_URL}/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        id: id,
+        albumId: 1,
+        title: title,
+        url: url,
+        thumbnailUrl: thumbnailUrl
+      }),
+      headers: {
+        'Content-Type': 'application/json; charset=UTF-8'
+      }
+    })
+    .then(res => res.json())
+    .then(data => {
+      alert(`Foto ID ${id} actualizada.`);
+      // Actualizar fila visualmente
+      tr.innerHTML = `
+        <td>${data.id}</td>
+        <td class="title">${escapeHtml(data.title)}</td>
+        <td class="url"><a href="${escapeHtml(data.url)}" target="_blank">${escapeHtml(data.url)}</a></td>
+        <td class="thumbnail"><img src="${escapeHtml(data.thumbnailUrl)}" alt="${escapeHtml(data.title)}" /></td>
+        <td>
+          <button class="btn-edit">Editar</button>
+          <button class="btn-delete">Eliminar</button>
+        </td>
+      `;
+      // Re-asignar eventos botones
+      tr.querySelector('.btn-edit').addEventListener('click', () => iniciarEdicion(tr, data));
+      tr.querySelector('.btn-delete').addEventListener('click', () => eliminarFoto(data.id, tr));
+    })
+    .catch(() => alert('Error al actualizar la foto'));
+  }
+
+  // Eliminar foto (DELETE)
+  function eliminarFoto(id, tr) {
+    if (!confirm(`¿Seguro que deseas eliminar la foto con ID ${id}?`)) return;
+
+    fetch(`${API_URL}/${id}`, {
+      method: 'DELETE'
+    })
+    .then(() => {
+      alert(`Foto ID ${id} eliminada.`);
+      tr.remove();
+    })
+    .catch(() => alert('Error al eliminar la foto'));
+  }
+
+  // Carga inicial
+  cargarFotos();
+</script>
+
+
+
